@@ -43,6 +43,48 @@ def test_parse_money_is_decimal_and_rejects_non_finite_values():
     assert accounting.parse_money("-Infinity") is None
 
 
+def test_postgres_money_binding_keeps_decimal(monkeypatch):
+    monkeypatch.setattr(accounting, "USE_POSTGRES", True)
+    assert accounting.money_for_database(Decimal("12842.69")) == Decimal("12842.69")
+
+
+def test_excel_lock_files_are_skipped():
+    assert accounting.is_excel_lock_file("~$Control Sheet Daily 24 NOVEMBER 2026.xlsx")
+    assert not accounting.is_excel_lock_file("Control Sheet Daily 24 NOVEMBER 2026.xlsx")
+
+
+def test_postgres_schema_uses_exact_money_types():
+    statements = "\n".join(accounting.postgres_schema_statements())
+    assert "amount_paid NUMERIC(12,2) NOT NULL" in statements
+    assert "amount NUMERIC(12,2) NOT NULL" in statements
+
+
+def test_resolved_staged_rows_are_not_counted_as_new_duplicates(sqlite_app):
+    with accounting.app.app_context():
+        account_id = accounting.execute("INSERT INTO accounts (name) VALUES (?)", ("SUPPLIER",)).lastrowid
+        batch_id = accounting.execute(
+            "INSERT INTO import_batches (source_folder, source_type, status) VALUES (?, ?, ?)",
+            ("", "eft", "open"),
+        ).lastrowid
+        file_id = accounting.execute(
+            """
+            INSERT INTO import_files (batch_id, original_filename, stored_filename, file_hash, file_date)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (batch_id, "statement.ofx", "stored.ofx", "resolved-row-hash", "2026-01-15"),
+        ).lastrowid
+        accounting.execute(
+            """
+            INSERT INTO staged_payments (
+                batch_id, file_id, payment_date, supplier_name, supplier_key,
+                amount_paid, source_sheet, source_row, source_column, account_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (batch_id, file_id, "2026-01-15", "SUPPLIER", "supplier", 10.00, "OFX", 1, 1, account_id),
+        )
+        assert accounting.existing_payment_occurrences("2026-01-15", "SUPPLIER", Decimal("10.00")) == 0
+
+
 def test_fixed_entry_date_validation():
     assert accounting.valid_entry_date("2026-02-28") == "2026-02-28"
     assert accounting.valid_entry_date("2026-02-29") is None
