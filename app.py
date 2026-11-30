@@ -116,6 +116,7 @@ SESSION_VERSION = os.environ.get("SESSION_VERSION", "1").strip() or "1"
 SESSION_LIFETIME_HOURS = max(1, int(os.environ.get("SESSION_LIFETIME_HOURS", "8")))
 
 MAX_UPLOAD_FILES = 25
+MAX_CASH_UPLOAD_FILES = 32
 MAX_UPLOAD_FILE_BYTES = 10 * 1024 * 1024
 MAX_WORKBOOK_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
 MAX_ZIP_MEMBERS = 10_000
@@ -2198,7 +2199,7 @@ def upload_cash_payments():
         flash("Please choose one or more Excel files.", "warning")
         return redirect(url_for("cash_payments"))
     try:
-        validate_upload_collection(files, maximum=MAX_UPLOAD_FILES)
+        validate_upload_collection(files, maximum=MAX_CASH_UPLOAD_FILES)
     except ValueError as exc:
         flash(str(exc), "danger")
         return redirect(url_for("cash_payments"))
