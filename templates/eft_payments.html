@@ -16,7 +16,6 @@
         <form method="post" action="{{ url_for('upload_eft_payments') }}" enctype="multipart/form-data">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <label class="form-label">OFX bank statements</label>
-          <input class="form-control mb-2" type="file" name="files" multiple webkitdirectory directory accept=".ofx,.OFX">
           <input class="form-control mb-3" type="file" name="files" multiple accept=".ofx,.OFX">
           <div class="form-text mb-3">Select a folder of OFX bank statements or pick individual OFX files.</div>
           <button type="submit" class="btn btn-primary">Import statement(s)</button>
