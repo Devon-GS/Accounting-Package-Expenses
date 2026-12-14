@@ -68,6 +68,151 @@
   <script>
     document.getElementById("year").textContent = new Date().getFullYear();
   </script>
+  <script>
+    (() => {
+      const dataElement = document.getElementById("account-options");
+      const pickers = document.querySelectorAll("[data-account-picker]");
+      if (!dataElement || !pickers.length) return;
+
+      let accounts;
+      try {
+        accounts = JSON.parse(dataElement.textContent);
+      } catch (error) {
+        accounts = [];
+      }
+
+      const menu = document.createElement("div");
+      menu.id = "account-picker-menu";
+      menu.className = "account-picker-menu shadow-sm";
+      menu.setAttribute("role", "listbox");
+      menu.hidden = true;
+      document.body.appendChild(menu);
+
+      let activePicker = null;
+      let matches = [];
+      let activeIndex = -1;
+
+      const closeMenu = () => {
+        menu.hidden = true;
+        if (activePicker) {
+          activePicker.input.setAttribute("aria-expanded", "false");
+          activePicker = null;
+        }
+        matches = [];
+        activeIndex = -1;
+      };
+
+      const positionMenu = () => {
+        if (menu.hidden || !activePicker) return;
+        const rect = activePicker.input.getBoundingClientRect();
+        menu.style.left = `${rect.left + window.scrollX}px`;
+        menu.style.top = `${rect.bottom + window.scrollY}px`;
+        menu.style.width = `${rect.width}px`;
+      };
+
+      const setActive = (index) => {
+        activeIndex = index;
+        menu.querySelectorAll("[role=option]").forEach((option, optionIndex) => {
+          const isActive = optionIndex === activeIndex;
+          option.classList.toggle("active", isActive);
+          option.setAttribute("aria-selected", String(isActive));
+        });
+      };
+
+      const selectAccount = (account) => {
+        if (!activePicker) return;
+        activePicker.input.value = account.name;
+        activePicker.hidden.value = String(account.id);
+        closeMenu();
+      };
+
+      const renderMenu = (picker) => {
+        const query = picker.input.value.trim().toLocaleLowerCase();
+        matches = accounts.filter((account) => account.name.toLocaleLowerCase().includes(query));
+        activeIndex = matches.length ? 0 : -1;
+        menu.replaceChildren();
+
+        if (!matches.length) {
+          const empty = document.createElement("div");
+          empty.className = "account-picker-empty text-body-secondary";
+          empty.textContent = "No matching accounts";
+          menu.appendChild(empty);
+        } else {
+          matches.forEach((account, index) => {
+            const option = document.createElement("button");
+            option.type = "button";
+            option.className = "account-picker-option";
+            option.textContent = account.name;
+            option.setAttribute("role", "option");
+            option.setAttribute("aria-selected", String(index === activeIndex));
+            option.addEventListener("mousedown", (event) => {
+              event.preventDefault();
+              selectAccount(account);
+            });
+            menu.appendChild(option);
+          });
+        }
+
+        activePicker = picker;
+        picker.input.setAttribute("aria-expanded", "true");
+        menu.hidden = false;
+        positionMenu();
+      };
+
+      const openPicker = (picker) => {
+        activePicker = picker;
+        renderMenu(picker);
+      };
+
+      pickers.forEach((element) => {
+        const picker = {
+          element,
+          input: element.querySelector(".account-picker-input"),
+          hidden: element.querySelector(".account-picker-id"),
+          clear: element.querySelector(".account-picker-clear"),
+        };
+
+        picker.input.addEventListener("focus", () => openPicker(picker));
+        picker.input.addEventListener("input", () => {
+          picker.hidden.value = "";
+          openPicker(picker);
+        });
+        picker.input.addEventListener("keydown", (event) => {
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            if (activePicker !== picker) openPicker(picker);
+            if (matches.length) {
+              const direction = event.key === "ArrowDown" ? 1 : -1;
+              setActive((activeIndex + direction + matches.length) % matches.length);
+            }
+          } else if (event.key === "Enter") {
+            if (activePicker === picker && matches.length) {
+              event.preventDefault();
+              selectAccount(matches[activeIndex >= 0 ? activeIndex : 0]);
+            }
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            closeMenu();
+          }
+        });
+        picker.clear.addEventListener("mousedown", (event) => {
+          event.preventDefault();
+          picker.input.value = "";
+          picker.hidden.value = "";
+          picker.input.focus();
+          openPicker(picker);
+        });
+      });
+
+      document.addEventListener("mousedown", (event) => {
+        if (activePicker && !activePicker.element.contains(event.target) && !menu.contains(event.target)) {
+          closeMenu();
+        }
+      });
+      document.addEventListener("scroll", closeMenu, true);
+      window.addEventListener("resize", closeMenu);
+    })();
+  </script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

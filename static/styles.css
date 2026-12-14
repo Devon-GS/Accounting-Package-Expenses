@@ -166,3 +166,29 @@ body {
   padding-top: 0.85rem;
   padding-bottom: 0.85rem;
 }
+
+.account-picker-menu {
+  position: absolute;
+  z-index: 1080;
+  max-height: 16rem;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid rgba(8, 19, 31, 0.18);
+  border-radius: 0.375rem;
+}
+
+.account-picker-option,
+.account-picker-empty {
+  display: block;
+  width: 100%;
+  padding: 0.375rem 0.75rem;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  font-size: 0.875rem;
+}
+
+.account-picker-option:hover,
+.account-picker-option.active {
+  background: #e9f2ff;
+}

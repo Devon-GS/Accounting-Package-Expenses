@@ -1,0 +1,18 @@
+<div class="account-picker" data-account-picker>
+  <div class="input-group input-group-sm">
+    <input
+      class="form-control form-control-sm account-picker-input"
+      type="text"
+      autocomplete="off"
+      placeholder="Search account"
+      aria-label="Search existing account"
+      aria-autocomplete="list"
+      aria-controls="account-picker-menu"
+      aria-expanded="false"
+      role="combobox"
+      form="resolve-{{ row.staged_id }}"
+    >
+    <button class="btn btn-outline-secondary account-picker-clear" type="button" aria-label="Clear account">&times;</button>
+  </div>
+  <input class="account-picker-id" type="hidden" name="account_id" value="" form="resolve-{{ row.staged_id }}">
+</div>
