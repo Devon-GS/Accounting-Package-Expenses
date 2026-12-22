@@ -247,8 +247,20 @@ def _translate_sql(sql: str) -> str:
 	return sql.replace("?", "%s")
 
 
+_POSTGRES_INSERT_TABLE_RE = re.compile(r"^\s*insert\s+into\s+([^\s(]+)", re.IGNORECASE)
+_POSTGRES_NO_ID_TABLES = {"login_attempts"}
+
+
 def _postgre_insert_with_returning(sql: str) -> bool:
-	return USE_POSTGRES and sql.lstrip().lower().startswith("insert") and "returning" not in sql.lower()
+    lowered = sql.lstrip().lower()
+    if not USE_POSTGRES or not lowered.startswith("insert") or "returning" in lowered:
+        return False
+    match = _POSTGRES_INSERT_TABLE_RE.match(sql)
+    if match:
+        table_name = match.group(1).strip('"').split(".")[-1].lower()
+        if table_name in _POSTGRES_NO_ID_TABLES:
+            return False
+    return True
 
 
 def normalize_text(value: object) -> str:

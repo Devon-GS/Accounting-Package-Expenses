@@ -198,3 +198,22 @@ def test_negative_fixed_amount_contributes_to_report_adjustments(monkeypatch):
 			headers={"X-Forwarded-For": "203.0.113.50"},
 		):
 			assert accounting._client_ip() == "192.0.2.10"
+
+def test_postgres_insert_helper_skips_tables_without_id(monkeypatch):
+    monkeypatch.setattr(accounting, "USE_POSTGRES", True)
+    assert (
+        accounting._postgre_insert_with_returning(
+            """
+            INSERT INTO login_attempts (attempt_key, window_started, failures, block_until)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT (attempt_key) DO UPDATE SET failures = excluded.failures
+            """
+        )
+        is False
+    )
+    assert (
+        accounting._postgre_insert_with_returning(
+            "INSERT INTO import_batches (source_folder, source_type, status) VALUES (?, ?, ?)"
+        )
+        is True
+    )
