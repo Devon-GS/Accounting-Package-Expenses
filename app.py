@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import json
 import math
 import os
@@ -1832,9 +1833,64 @@ def bootstrap_storage() -> None:
 		sync_account_names()
 		app._seeded_accounts = True
 
+def _trusted_proxy_networks() -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+	raw = os.environ.get("TRUSTED_PROXY_IPS", "")
+	networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+	for item in raw.split(","):
+		candidate = item.strip()
+		if not candidate:
+			continue
+		try:
+			networks.append(ipaddress.ip_network(candidate, strict=False))
+		except ValueError:
+			continue
+	return networks
+
+
+def _is_trusted_proxy(
+	ip_text: str,
+	networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network],
+) -> bool:
+	try:
+		addr = ipaddress.ip_address(ip_text)
+	except ValueError:
+		return False
+	return any(addr in network for network in networks)
+
+
+def _client_ip() -> str:
+	peer = (request.remote_addr or "").strip()
+	if not peer:
+		return "unknown"
+	networks = _trusted_proxy_networks()
+	if not networks or not _is_trusted_proxy(peer, networks):
+		return peer
+
+	forwarded_for = request.headers.get("X-Forwarded-For", "")
+	if forwarded_for:
+		# Walk right-to-left skipping trusted proxy hops so spoofed leftmost entries are ignored
+		hops = [hop.strip() for hop in forwarded_for.split(",") if hop.strip()]
+		for hop in reversed(hops):
+			try:
+				ipaddress.ip_address(hop)
+			except ValueError:
+				continue
+			if not _is_trusted_proxy(hop, networks):
+				return hop
+
+	real_ip = request.headers.get("X-Real-IP", "").strip()
+	if real_ip:
+		try:
+			ipaddress.ip_address(real_ip)
+			return real_ip
+		except ValueError:
+			pass
+
+	return peer
+
 
 def _login_key() -> str:
-	remote_addr = request.remote_addr or "unknown"
+	remote_addr = _client_ip()
 	username = request.form.get("username", "").strip().casefold()
 	return f"{remote_addr}:{username}"
 
