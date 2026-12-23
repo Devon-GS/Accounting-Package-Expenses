@@ -209,7 +209,11 @@
           closeMenu();
         }
       });
-      document.addEventListener("scroll", closeMenu, true);
+      document.addEventListener("scroll", (event) => {
+        // Scrolling the dropdown itself should not close the account list.
+        if (event.target === menu) return;
+        closeMenu();
+      }, true);
       window.addEventListener("resize", closeMenu);
     })();
   </script>
