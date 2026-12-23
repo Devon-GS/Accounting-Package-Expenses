@@ -1818,6 +1818,7 @@ def account_transactions_for_month(month_value: str, account_id: int, source_typ
 	return query_all(
 		f"""
 		SELECT
+			payments.id AS payment_id,
 			payments.payment_date,
 			payments.supplier_name,
 			payments.amount_paid,
@@ -2596,14 +2597,70 @@ def account_transactions(account_id: int):
         source_options=source_options,
         transactions=transactions,
         total_amount=total_amount,
+        available_accounts=query_all("SELECT id, name FROM accounts WHERE id != ? ORDER BY name", (account_id,)),
     )
+
+
+@app.route("/accounts/<int:account_id>/transactions/<int:payment_id>/reassign", methods=["POST"])
+def reassign_account_transaction(account_id: int, payment_id: int):
+    month_value = normalize_month(request.form.get("month")) or latest_payment_month()
+    source_type = request.form.get("source") or "all"
+    redirect_target = url_for("account_transactions", account_id=account_id, month=month_value, source=source_type)
+    account = query_one("SELECT id, name FROM accounts WHERE id = ?", (account_id,))
+    payment = query_one("SELECT id, account_id, source_file_hash, source_sheet, source_row, source_column FROM payments WHERE id = ?", (payment_id,))
+    target_account_id = request.form.get("target_account_id", type=int)
+    target_account = query_one("SELECT id, name FROM accounts WHERE id = ?", (target_account_id,)) if target_account_id else None
+
+    if not account or not payment or payment["account_id"] != account_id:
+        flash("That transaction could not be found in this account.", "warning")
+        return redirect(redirect_target)
+    if not target_account:
+        flash("Choose a valid account to reassign this transaction.", "warning")
+        return redirect(redirect_target)
+    if target_account_id == account_id:
+        flash("Choose a different account to reassign this transaction.", "warning")
+        return redirect(redirect_target)
+
+    with db_transaction():
+        execute("UPDATE payments SET account_id = ? WHERE id = ? AND account_id = ?", (target_account_id, payment_id, account_id))
+        if (
+            payment["source_file_hash"]
+            and payment["source_sheet"]
+            and payment["source_row"] is not None
+            and payment["source_column"] is not None
+        ):
+            staged = query_one(
+                """
+                SELECT staged_payments.id
+                FROM staged_payments
+                JOIN import_files ON import_files.id = staged_payments.file_id
+                WHERE import_files.file_hash = ?
+                  AND staged_payments.source_sheet = ?
+                  AND staged_payments.source_row = ?
+                  AND staged_payments.source_column = ?
+                """,
+                (payment["source_file_hash"], payment["source_sheet"], payment["source_row"], payment["source_column"]),
+            )
+            if staged:
+                execute("UPDATE staged_payments SET account_id = ? WHERE id = ?", (target_account_id, staged["id"]))
+
+    flash(f"Moved the transaction to '{target_account['name']}'.", "success")
+    return redirect(redirect_target)
 
 
 @app.route("/settings", methods=["GET", "POST"])
 def settings():
 	if request.method == "POST":
 		action = request.form.get("action", "create_account").strip()
-		if action == "update_account":
+		if action == "delete_supplier_rule":
+			rule_id = request.form.get("rule_id", type=int)
+			rule = query_one("SELECT supplier_name FROM supplier_rules WHERE id = ?", (rule_id,)) if rule_id else None
+			if not rule:
+				flash("That supplier rule could not be found.", "warning")
+			else:
+				execute("DELETE FROM supplier_rules WHERE id = ?", (rule_id,))
+				flash(f"Deleted the supplier rule for '{rule['supplier_name']}'.", "success")
+		elif action == "update_account":
 			account_id = request.form.get("account_id", type=int)
 			account_name = request.form.get("account_name", "").strip()
 			source_value = request.form.get("account_source", "Manual").strip()
@@ -2674,7 +2731,7 @@ def settings():
 	)
 	rules = query_all(
 		"""
-		SELECT supplier_rules.supplier_name, accounts.name AS account_name
+		SELECT supplier_rules.id, supplier_rules.supplier_name, accounts.name AS account_name
 		FROM supplier_rules
 		JOIN accounts ON accounts.id = supplier_rules.account_id
 		ORDER BY supplier_rules.supplier_name

@@ -99,6 +99,7 @@
               <tr>
                 <th>Supplier</th>
                 <th>Account</th>
+                <th class="text-end">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -106,6 +107,14 @@
                 <tr>
                   <td>{{ rule.supplier_name }}</td>
                   <td>{{ rule.account_name }}</td>
+                  <td class="text-end">
+                    <form method="post" class="d-inline" onsubmit="return confirm('Delete this supplier rule?');">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <input type="hidden" name="action" value="delete_supplier_rule">
+                      <input type="hidden" name="rule_id" value="{{ rule.id }}">
+                      <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
+                    </form>
+                  </td>
                 </tr>
               {% endfor %}
             </tbody>

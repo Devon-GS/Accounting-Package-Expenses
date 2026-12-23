@@ -53,6 +53,7 @@
             <th>Supplier</th>
             <th>File</th>
             <th class="text-end">Amount</th>
+            <th class="text-end">Action</th>
           </tr>
         </thead>
         <tbody>
@@ -63,11 +64,25 @@
                 <td>{{ row.supplier_name }}</td>
                 <td>{{ row.source_file_name }}</td>
                 <td class="text-end">R{{ "%.2f"|format(row.amount_paid or 0) }}</td>
+                <td class="text-end">
+                  {% if available_accounts %}
+                    <button
+                      class="btn btn-sm btn-outline-primary"
+                      type="button"
+                      data-bs-toggle="modal"
+                      data-bs-target="#reassign-account-modal"
+                      data-reassign-url="{{ url_for('reassign_account_transaction', account_id=account_id, payment_id=row.payment_id) }}"
+                      data-payment-label="{{ row.supplier_name }} — {{ row.payment_date }}"
+                    >Change account</button>
+                  {% else %}
+                    <span class="text-body-secondary small">No other accounts</span>
+                  {% endif %}
+                </td>
               </tr>
             {% endfor %}
           {% else %}
             <tr>
-              <td colspan="4">
+              <td colspan="5">
                 <div class="empty-state">No transactions found for this account in the selected month.</div>
               </td>
             </tr>
@@ -77,4 +92,51 @@
     </div>
   </div>
 </div>
+
+{% if available_accounts %}
+<div class="modal fade" id="reassign-account-modal" tabindex="-1" aria-labelledby="reassign-account-modal-label" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form id="reassign-account-form" method="post">
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="reassign-account-modal-label">Change account</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p class="text-body-secondary" id="reassign-payment-label"></p>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="month" value="{{ month_value or '' }}">
+          <input type="hidden" name="source" value="{{ source_type }}">
+          <label class="form-label" for="reassign-target-account">New account</label>
+          <select class="form-select" id="reassign-target-account" name="target_account_id" required>
+            <option value="" selected disabled>Choose an account</option>
+            {% for account in available_accounts %}
+              <option value="{{ account.id }}">{{ account.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+  document.getElementById("reassign-account-modal")?.addEventListener("show.bs.modal", (event) => {
+    const button = event.relatedTarget;
+    const form = document.getElementById("reassign-account-form");
+    const label = document.getElementById("reassign-payment-label");
+    const select = document.getElementById("reassign-target-account");
+    form.action = button.dataset.reassignUrl;
+    label.textContent = `Choose the new account for ${button.dataset.paymentLabel}.`;
+    select.selectedIndex = 0;
+  });
+</script>
 {% endblock %}
